@@ -1,0 +1,12 @@
+@echo off
+setlocal DisableDelayedExpansion
+cd /d "%TEMP%"
+title JARVIS Custom - Uninstall
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try { $root=Join-Path $env:LOCALAPPDATA 'Programs\JARVISCustom-Source'; if (-not (Test-Path -LiteralPath $root -PathType Container)) { Write-Host 'No managed JARVIS installation found.'; exit 0 }; $item=Get-Item -LiteralPath $root -Force; if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Installation folder is a link. No changes were made.' }; $marker=Join-Path $root '.jarvis-source-install.json'; if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Installation marker missing. No changes were made.' }; $info=Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json; if ($info.version -ne '6.0.1' -or -not (Test-Path -LiteralPath (Join-Path $root 'main.py') -PathType Leaf)) { throw 'This is not a recognized JARVIS 6.0.1 source installation.' }; Write-Host ('Installation: '+$root); Write-Host 'Close JARVIS before continuing. The entire installation, including settings and API keys, will be moved to a private backup. Python and your development projects will not be removed.'; if ((Read-Host 'Type UNINSTALL to continue') -cne 'UNINSTALL') { Write-Host 'Cancelled. No changes were made.'; exit 0 }; $backup=$root+'-backup-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8); [IO.Directory]::Move($root,$backup); $failed=$false; try { $shell=New-Object -ComObject WScript.Shell; foreach($folder in @('Desktop','Programs')) { $dir=$shell.SpecialFolders.Item($folder); if (-not $dir) { continue }; $lnk=Join-Path $dir 'JARVIS Custom.lnk'; if (Test-Path -LiteralPath $lnk -PathType Leaf) { $s=$shell.CreateShortcut($lnk); if ($s.TargetPath -ieq (Join-Path $root '.venv\Scripts\pythonw.exe') -and $s.Arguments -like '*desktop_entry.py*') { Remove-Item -LiteralPath $lnk -Force } } } } catch { $failed=$true; Write-Warning ('Shortcut cleanup failed: '+$_.Exception.Message) }; Write-Host ('JARVIS removed from its installation location. Backup: '+$backup); Write-Host 'Keep the backup private. Delete it manually in File Explorer only if you no longer need your data or want to reclaim disk space.'; if ($failed) { exit 1 }; exit 0 } catch { Write-Host ('Uninstall failed: '+$_.Exception.Message); exit 1 }"
+if not "%errorlevel%"=="0" goto failed
+pause
+exit /b 0
+:failed
+echo Uninstall did not finish cleanly. Read the message above.
+pause
+exit /b 1
