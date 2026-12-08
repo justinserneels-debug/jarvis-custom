@@ -2,7 +2,7 @@
 window.JARVIS_RELEASE = {
   approved: true,
   version: "6.0.1",
-  downloadUrl: "https://github.com/justinserneels-debug/jarvis-custom/releases/download/v6.0.1/JARVIS-6.0.1-Auto-Python-Install.zip",
-  sha256: "0eef0417d3018ce42c8badb8e3a7ae687d6872bb1a3663ab3810a34b19d42f70",
+  downloadUrl: "https://github.com/justinserneels-debug/jarvis-custom/releases/download/v6.0.1/JARVIS-6.0.1-Windows-Install-Uninstall.zip",
+  sha256: "6e0edc340f5cc13e34784478a86c7b80c5ac0a54980bb5bbd9a39a33b1160597",
   linux: { approved: false, downloadUrl: "", sha256: "" }
 };
