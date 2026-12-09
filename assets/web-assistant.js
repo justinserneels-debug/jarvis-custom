@@ -23,6 +23,7 @@ $("notes").addEventListener("input",()=>{try{if($("notes").value)localStorage.se
 function chromeStatus(state){
  const descriptions={available:["Ready","Chrome AI is ready. Click Enable Chrome AI."],downloadable:["Download needed","Chrome AI is supported. Click Enable Chrome AI to start the model download."],downloading:["Downloading","Chrome is downloading its model. Click Enable Chrome AI to connect when ready."],unavailable:["Unavailable","Chrome reports that this device or configuration cannot run Gemini Nano. Check the requirements below, update Chrome and recheck."],missing:["API not exposed","The Chrome Prompt API is not exposed here. Use an updated supported desktop Chrome window. Check the requirements below."],error:["Check failed","Could not check Chrome AI. Restart Chrome and use Check Chrome AI again."]};
  const [label,detail]=descriptions[state]||descriptions.error;
+ if(["missing","unavailable","error"].includes(state))$("chrome-ai-setup").open=true;
  $("diag-native").textContent=label;$("ai-info").textContent=detail;
  nativeReady=["available","downloadable","downloading"].includes(state);buttons();
 }
@@ -32,6 +33,7 @@ async function checkAI(){
  try{chromeStatus(await window.LanguageModel.availability(modelOptions));}catch(e){console.warn("Chrome availability check failed",e);chromeStatus("error");}
 }
 $("recheck-ai").addEventListener("click",checkAI);
+document.querySelectorAll("[data-copy-address]").forEach(b=>b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(b.dataset.copyAddress);$("copy-status").textContent="Address copied. Paste it into Chrome’s address bar.";}catch{$("copy-status").textContent="Copy failed. Select and copy the address manually.";}}));
 async function checkGPU(){
   gpuReady=false;
   try{gpuReady=!!(navigator.gpu&&await navigator.gpu.requestAdapter());}catch{}
