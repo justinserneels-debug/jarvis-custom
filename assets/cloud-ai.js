@@ -41,4 +41,5 @@ $("clear").addEventListener("click",()=>{if(controller)return;history=[];$("mess
 window.addEventListener("pagehide",disconnect);
 add("assistant","Cloud AI is ready to configure. Use your own eligible provider account and restricted inference token.");
 controls();refreshCatalog();
+function updateOfficialLinks(){const family=$("family").value,modelId=$("model").value.trim().split(":")[0];$("family-link").href=familyNames.includes(family)?"https://huggingface.co/"+encodeURIComponent(family):"https://huggingface.co/models";const safe=validModel(modelId);$("model-link").href=safe?"https://huggingface.co/"+modelId.split("/").map(encodeURIComponent).join("/"):"https://huggingface.co/models";$("model-link").textContent=safe?"View selected model page":"Browse model catalog";}["family","catalog","model"].forEach(id=>{$(id).addEventListener("change",updateOfficialLinks);$(id).addEventListener("input",updateOfficialLinks);});updateOfficialLinks();
 })();
