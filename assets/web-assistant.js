@@ -66,7 +66,7 @@ $("enable-fallback").addEventListener("click",async()=>{
   const models={"smol360":"SmolLM2-360M-Instruct-q4f32_1-MLC","qwen500":"Qwen2.5-0.5B-Instruct-q4f32_1-MLC","smol1700":"SmolLM2-1.7B-Instruct-q4f32_1-MLC"};const model=models[$("gpu-model").value]||models.smol360;
   if(!mlc.prebuiltAppConfig.model_list.some(m=>m.model_id===model))throw Error("Model unavailable in this runtime");
   engine=await mlc.CreateMLCEngine(model,{initProgressCallback:r=>{progress(r.progress);$("fallback-info").textContent=r.text||"Loading model…";}});
-  engineLabel="GPU AI";history=[];$("fallback-info").textContent="GPU AI is loaded.";mode(engineLabel,model+" runs on your device.");reply("Lightweight AI is ready. Ask a short question in English. I can make mistakes.");
+  engineLabel="GPU AI";history=[];$("fallback-info").textContent="GPU AI is loaded.";mode(engineLabel,model+" runs on your device.");reply("Lightweight AI is ready. Ask a short question in English. I can make mistakes.");document.dispatchEvent(new Event("jarvis:show-chat"));
  }catch(e){if(engine){try{await engine.unload();}catch{}engine=null;}$("fallback-info").textContent="AI could not load. Check your connection, browser graphics support and free storage, then retry.";console.warn("Model initialization failed",e);}
  finally{starting=false;stopProgress();buttons();}
 });
@@ -85,7 +85,7 @@ async function startCPU(){
  if(starting||busy||session||engine||!cpuReady)return;
  if(!window.confirm("Load a small AI model using your CPU? The first download may use hundreds of MB of data and storage. Answers can be slow or inaccurate. Continue?"))return;
  starting=true;buttons();progress(NaN);$("ai-info").textContent="Starting CPU AI…";let candidate=null;
- try{candidate=makeCPUAdapter($("cpu-model").value);await candidate.init();engine=candidate;engineLabel="CPU AI";history=[];$("ai-info").textContent="CPU AI enabled.";$("diag-cpu").textContent="Loaded";mode(engineLabel,$("cpu-model").selectedOptions[0].textContent+" is ready.");reply("CPU AI is ready. Ask a short question in English. Answers may be inaccurate.");}
+ try{candidate=makeCPUAdapter($("cpu-model").value);await candidate.init();engine=candidate;engineLabel="CPU AI";history=[];$("ai-info").textContent="CPU AI enabled.";$("diag-cpu").textContent="Loaded";mode(engineLabel,$("cpu-model").selectedOptions[0].textContent+" is ready.");reply("CPU AI is ready. Ask a short question in English. Answers may be inaccurate.");document.dispatchEvent(new Event("jarvis:show-chat"));}
  catch(e){if(candidate)await candidate.unload();$("ai-info").textContent="CPU AI could not load. Check your connection, available memory and browser support, then retry.";$("diag-cpu").textContent="Load failed";console.warn("CPU model initialization failed",e);}
  finally{starting=false;stopProgress();buttons();}
 }
