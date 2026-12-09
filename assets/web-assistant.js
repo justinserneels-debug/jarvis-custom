@@ -16,15 +16,22 @@ let session=null,engine=null,busy=false,starting=false,recognition=null,listenin
 const noteKey="jarvis-web-notes-v1";
 function message(role,text){const item=document.createElement("div");item.className="message "+role;const name=document.createElement("b");name.textContent=role==="user"?"YOU":"JARVIS";const body=document.createElement("div");body.textContent=text;item.append(name,body);$("messages").append(item);$("messages").scrollTop=$("messages").scrollHeight;$("message-count").textContent=String($("messages").children.length);}
 function reply(text){message("assistant",text);if($("speak").checked&&"speechSynthesis" in window){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.slice(0,1200));u.lang=$("voice-language").value;const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(u.lang.slice(0,2)));if(v)u.voice=v;speechSynthesis.speak(u);}catch{ $("voice-info").textContent="Speech playback is unavailable."; }}}
-function buttons(){const locked=busy||starting; $("send").disabled=locked; $("clear").disabled=locked; $("enable-ai").disabled=locked||!!session||!!engine||(!nativeReady&&!cpuReady);$("enable-cpu").disabled=locked||!!session||!!engine||!cpuReady; $("enable-fallback").disabled=locked||!!session||!!engine||!gpuReady; $("disconnect-ai").disabled=locked||(!session&&!engine); document.querySelectorAll("[data-command]").forEach(b=>b.disabled=locked);}
+function buttons(){const locked=busy||starting; $("send").disabled=locked; $("clear").disabled=locked; $("enable-ai").disabled=locked||!!session||!!engine;$("recheck-ai").disabled=locked||!!session||!!engine;$("enable-cpu").disabled=locked||!!session||!!engine||!cpuReady; $("enable-fallback").disabled=locked||!!session||!!engine||!gpuReady; $("disconnect-ai").disabled=locked||(!session&&!engine); document.querySelectorAll("[data-command]").forEach(b=>b.disabled=locked);}
 function mode(label,detail){$("mode").textContent=label;$("chat-mode").textContent=detail;$("core-stage").dataset.state=label==="THINKING"?"thinking":session||engine?"active":"idle";}
 try{$("notes").value=localStorage.getItem(noteKey)||"";}catch{$("note-status").textContent="Local storage unavailable. Notes will be lost on refresh."}
 $("notes").addEventListener("input",()=>{try{if($("notes").value)localStorage.setItem(noteKey,$("notes").value);else localStorage.removeItem(noteKey);$("note-status").textContent="Saved in this browser.";}catch{$("note-status").textContent="Could not save notes. Copy them before leaving.";}})
-async function checkAI(){
-  nativeReady=false;
-  try{if("LanguageModel" in window){const a=await LanguageModel.availability(modelOptions);nativeReady=["available","downloadable","downloading"].includes(a);$("ai-info").textContent=nativeReady?(a==="available"?"Chrome AI is ready to enable.":"Chrome AI requires a model download."):"Chrome AI unavailable on this device.";}else{$("ai-info").textContent="Chrome built-in AI is not available in this browser.";}}catch{$("ai-info").textContent="Could not check Chrome AI.";}
-  $("diag-native").textContent=nativeReady?"Supported":"Unavailable";if(!nativeReady&&cpuReady)$("ai-info").textContent+=" Enable browser AI can load the CPU model instead.";buttons();
+function chromeStatus(state){
+ const descriptions={available:["Ready","Chrome AI is ready. Click Enable Chrome AI."],downloadable:["Download needed","Chrome AI is supported. Click Enable Chrome AI to start the model download."],downloading:["Downloading","Chrome is downloading its model. Click Enable Chrome AI to connect when ready."],unavailable:["Unavailable","Chrome reports that this device or configuration cannot run Gemini Nano. Check the requirements below, update Chrome and recheck."],missing:["API not exposed","The Chrome Prompt API is not exposed here. Use an updated supported desktop Chrome window. Check the requirements below."],error:["Check failed","Could not check Chrome AI. Restart Chrome and use Check Chrome AI again."]};
+ const [label,detail]=descriptions[state]||descriptions.error;
+ $("diag-native").textContent=label;$("ai-info").textContent=detail;
+ nativeReady=["available","downloadable","downloading"].includes(state);buttons();
 }
+async function checkAI(){
+ if(session||engine)return;
+ if(typeof window.LanguageModel?.availability!=="function"||typeof window.LanguageModel?.create!=="function"){chromeStatus("missing");return;}
+ try{chromeStatus(await window.LanguageModel.availability(modelOptions));}catch(e){console.warn("Chrome availability check failed",e);chromeStatus("error");}
+}
+$("recheck-ai").addEventListener("click",checkAI);
 async function checkGPU(){
   gpuReady=false;
   try{gpuReady=!!(navigator.gpu&&await navigator.gpu.requestAdapter());}catch{}
@@ -33,7 +40,21 @@ async function checkGPU(){
 }
 function progress(value){const p=$("ai-progress");p.hidden=false;if(Number.isFinite(value))p.value=Math.min(1,Math.max(0,value));else p.removeAttribute("value");}
 function stopProgress(){$("ai-progress").hidden=true;}
-$("enable-ai").addEventListener("click",async()=>{if(starting||busy||session||engine)return;if(!nativeReady){await startCPU();return;}starting=true;buttons();$("ai-info").textContent="Starting the Chrome model…";progress(0);try{session=await LanguageModel.create({...modelOptions,initialPrompts:[initialPrompt],monitor(m){m.addEventListener("downloadprogress",e=>{progress(e.loaded);$("ai-info").textContent="Chrome model download: "+Math.round(e.loaded*100)+"%";});}});$("ai-info").textContent="Chrome AI enabled.";mode("CHROME AI","On-device conversation is ready.");reply("Chrome AI is ready. Ask a question in English.");}catch{$("ai-info").textContent="Chrome model could not start. Choose Load CPU AI to try the alternative.";}finally{starting=false;stopProgress();buttons();}});
+$("enable-ai").addEventListener("click",async()=>{
+ if(starting||busy||session||engine)return;
+ if(typeof window.LanguageModel?.create!=="function"){chromeStatus("missing");return;}
+ starting=true;buttons();$("ai-info").textContent="Connecting to Chrome AI…";progress(NaN);
+ try{
+  // Start directly inside the click handler, before any asynchronous availability check.
+  session=await window.LanguageModel.create({...modelOptions,initialPrompts:[initialPrompt],monitor(m){m.addEventListener("downloadprogress",e=>{progress(e.loaded);$("ai-info").textContent="Chrome model download: "+Math.round(e.loaded*100)+"%";$("diag-native").textContent="Downloading";});}});
+  $("ai-info").textContent="Chrome Gemini Nano enabled.";$("diag-native").textContent="Connected";mode("CHROME AI","On-device conversation is ready.");reply("Chrome AI is ready. Ask a question in English.");
+ }catch(e){
+  console.warn("Chrome model initialization failed",e);
+  await checkAI();
+  const reason=e?.name==="NotAllowedError"?"Chrome did not allow the model to start. Try clicking again in a normal Chrome window; browser policies may prevent access.":e?.name==="NotSupportedError"?"Chrome does not support this model configuration or device.":"Chrome could not initialize its model. Check Chrome model status, disk space and network, then retry.";
+  $("ai-info").textContent=reason+" ("+(e?.name||"Error")+")";
+ }finally{starting=false;stopProgress();buttons();}
+});
 $("enable-fallback").addEventListener("click",async()=>{
  if(starting||busy||session||engine||!gpuReady)return;
  if(!window.confirm("Download a lightweight AI model and runtime? This may use several hundred MB of data and device storage. Answers can be inaccurate."))return;
@@ -80,7 +101,7 @@ async function send(raw){const q=raw.trim().slice(0,4000);if(!q||busy||starting)
    if(typeof answer==="string"&&answer.trim())history=[...history,{role:"user",content:q.slice(0,1200)},{role:"assistant",content:answer.slice(0,1200)}].slice(-6);
   }
   reply(typeof answer==="string"&&answer.trim()?answer:"The model returned an empty answer. Try rephrasing.");mode(session?"CHROME AI":engineLabel,"On-device AI is ready.");
- }else{reply("Click Enable browser AI or Load CPU AI to ask general questions. Local commands work without AI.");}}
+ }else{reply("Click Enable Chrome AI or Load CPU AI to ask general questions. Local commands work without AI.");}}
  catch(e){console.warn("AI response failed",e);reply("The AI could not finish this request. Try a shorter message, or disconnect and reload the model.");mode(session?"CHROME AI":engine?engineLabel:"LOCAL TOOLS","Ready to retry.");}
  finally{$("latency-readout").textContent=Math.round(performance.now()-started)+" ms";busy=false;buttons();}}
 $("chat-form").addEventListener("submit",e=>{e.preventDefault();send($("prompt").value);});
