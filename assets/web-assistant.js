@@ -14,22 +14,22 @@ const modelOptions={expectedInputs:[{type:"text",languages:["en"]}],expectedOutp
 const initialPrompt={role:"system",content:"You are JARVIS, a helpful unofficial web assistant for a general audience including teens. Answer clearly and age-appropriately. Avoid instructions for dangerous activities, weapons, self-harm, explicit sexual content, illegal acts, or bypassing safety controls. Never claim you can control devices, browse the web, or access private data. Be honest about limitations."};
 let session=null,engine=null,busy=false,starting=false,recognition=null,listening=false,history=[],nativeReady=false,gpuReady=false;
 const noteKey="jarvis-web-notes-v1";
-function message(role,text){const item=document.createElement("div");item.className="message "+role;const name=document.createElement("b");name.textContent=role==="user"?"YOU":"JARVIS";const body=document.createElement("div");body.textContent=text;item.append(name,body);$("messages").append(item);$("messages").scrollTop=$("messages").scrollHeight;}
+function message(role,text){const item=document.createElement("div");item.className="message "+role;const name=document.createElement("b");name.textContent=role==="user"?"YOU":"JARVIS";const body=document.createElement("div");body.textContent=text;item.append(name,body);$("messages").append(item);$("messages").scrollTop=$("messages").scrollHeight;$("message-count").textContent=String($("messages").children.length);}
 function reply(text){message("assistant",text);if($("speak").checked&&"speechSynthesis" in window){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.slice(0,1200));u.lang=$("voice-language").value;const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(u.lang.slice(0,2)));if(v)u.voice=v;speechSynthesis.speak(u);}catch{ $("voice-info").textContent="Speech playback is unavailable."; }}}
 function buttons(){const locked=busy||starting; $("send").disabled=locked; $("clear").disabled=locked; $("enable-ai").disabled=locked||!!session||!!engine||!nativeReady; $("enable-fallback").disabled=locked||!!session||!!engine||!gpuReady; $("disconnect-ai").disabled=locked||(!session&&!engine); document.querySelectorAll("[data-command]").forEach(b=>b.disabled=locked);}
-function mode(label,detail){$("mode").textContent=label;$("chat-mode").textContent=detail;}
+function mode(label,detail){$("mode").textContent=label;$("chat-mode").textContent=detail;$("core-stage").dataset.state=label==="THINKING"?"thinking":session||engine?"active":"idle";}
 try{$("notes").value=localStorage.getItem(noteKey)||"";}catch{$("note-status").textContent="Local storage unavailable. Notes will be lost on refresh."}
 $("notes").addEventListener("input",()=>{try{if($("notes").value)localStorage.setItem(noteKey,$("notes").value);else localStorage.removeItem(noteKey);$("note-status").textContent="Saved in this browser.";}catch{$("note-status").textContent="Could not save notes. Copy them before leaving.";}})
 async function checkAI(){
   nativeReady=false;
   try{if("LanguageModel" in window){const a=await LanguageModel.availability(modelOptions);nativeReady=["available","downloadable","downloading"].includes(a);$("ai-info").textContent=nativeReady?(a==="available"?"Chrome AI is ready to enable.":"Chrome AI requires a model download."):"Chrome AI unavailable on this device.";}else{$("ai-info").textContent="Chrome built-in AI is not available in this browser.";}}catch{$("ai-info").textContent="Could not check Chrome AI.";}
-  buttons();
+  $("diag-native").textContent=nativeReady?"Supported":"Unavailable";buttons();
 }
 async function checkGPU(){
   gpuReady=false;
   try{gpuReady=!!(navigator.gpu&&await navigator.gpu.requestAdapter());}catch{}
   $("fallback-info").textContent=gpuReady?"Lightweight AI available to try. Click to download and load.":"WebGPU is unavailable. Try an up-to-date Chrome or Edge browser on a supported device.";
-  buttons();
+  $("diag-fallback").textContent=gpuReady?"Supported":"Unavailable";buttons();
 }
 function progress(value){const p=$("ai-progress");p.hidden=false;if(Number.isFinite(value))p.value=Math.min(1,Math.max(0,value));else p.removeAttribute("value");}
 function stopProgress(){$("ai-progress").hidden=true;}
@@ -49,7 +49,7 @@ $("enable-fallback").addEventListener("click",async()=>{
 });
 async function disconnect(){if(session){try{session.destroy();}catch{}session=null;}if(engine){const old=engine;engine=null;try{await old.unload();}catch{}}history=[];mode("LOCAL TOOLS","Local commands are ready.");$("fallback-info").textContent=gpuReady?"Lightweight AI available to try.":"WebGPU unavailable.";await checkAI();buttons();}
 $("disconnect-ai").addEventListener("click",async()=>{if(busy||starting)return;starting=true;buttons();try{await disconnect();message("assistant","AI disconnected. Local tools remain available.");}finally{starting=false;buttons();}});
-async function send(raw){const q=raw.trim().slice(0,4000);if(!q||busy||starting)return;busy=true;buttons();$("prompt").value="";message("user",q);
+async function send(raw){const q=raw.trim().slice(0,4000);if(!q||busy||starting)return;busy=true;const started=performance.now();buttons();$("prompt").value="";message("user",q);
  try{const local=localAnswer(q,$("notes").value);if(local!==null){reply(local);}
  else if(session||engine){mode("THINKING","Processing locally…");let answer;
   if(session){answer=await session.prompt(q);}else{
@@ -61,14 +61,20 @@ async function send(raw){const q=raw.trim().slice(0,4000);if(!q||busy||starting)
   reply(typeof answer==="string"&&answer.trim()?answer:"The model returned an empty answer. Try rephrasing.");mode(session?"CHROME AI":"LIGHTWEIGHT AI","On-device AI is ready.");
  }else{reply("Enable Chrome AI or load lightweight AI to ask general questions. Local commands work without AI.");}}
  catch(e){console.warn("AI response failed",e);reply("The AI could not finish this request. Try a shorter message, or disconnect and reload the model.");mode(session?"CHROME AI":engine?"LIGHTWEIGHT AI":"LOCAL TOOLS","Ready to retry.");}
- finally{busy=false;buttons();}}
+ finally{$("latency-readout").textContent=Math.round(performance.now()-started)+" ms";busy=false;buttons();}}
 $("chat-form").addEventListener("submit",e=>{e.preventDefault();send($("prompt").value);});
 document.querySelectorAll("[data-command]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.command)));
 $("clear").addEventListener("click",async()=>{if(busy||starting)return;starting=true;buttons();try{if("speechSynthesis" in window)speechSynthesis.cancel();if(session){try{session.destroy();}catch{}session=null;}history=[];if(engine){try{await engine.resetChat();}catch{await disconnect();}}$("messages").replaceChildren();mode(engine?"LIGHTWEIGHT AI":"LOCAL TOOLS",engine?"Lightweight AI is ready.":"Local commands are ready.");message("assistant",engine?"Chat cleared. Lightweight AI is ready.":"Chat cleared. Enable AI again if needed.");await checkAI();}finally{starting=false;buttons();}});
-const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;$("diag-mic").textContent=Recognition?"Supported":"Unavailable";$("diag-speech").textContent="speechSynthesis" in window?"Supported":"Unavailable";
 if(!Recognition){$("mic").disabled=true;$("voice-info").textContent="Microphone input is not supported in this browser.";}
 if(!("speechSynthesis" in window))$("speak").disabled=true;
 $("mic").addEventListener("click",()=>{if(!Recognition)return;if(recognition){try{recognition.stop();}catch{}return;}if(!window.confirm("Use the microphone for this message? Your browser's speech service may process audio online. You can review the transcript before sending."))return;try{const r=new Recognition();recognition=r;r.lang=$("voice-language").value;r.continuous=false;r.interimResults=false;r.onstart=()=>{listening=true;$("mic").textContent="Stop microphone";$("voice-info").textContent="Listening for one message…";};r.onresult=e=>{$("prompt").value=String(e.results[0][0].transcript).slice(0,4000);$("voice-info").textContent="Transcript ready. Review it before clicking Send.";$("prompt").focus();};r.onerror=()=>{$("voice-info").textContent="Microphone or speech recognition failed. You can type instead.";};r.onend=()=>{listening=false;recognition=null;$("mic").textContent="Microphone";};r.start();}catch{recognition=null;listening=false;$("mic").textContent="Microphone";$("voice-info").textContent="Could not start microphone. You can type instead.";}});
 window.addEventListener("pagehide",()=>{try{if(recognition)recognition.abort();if(session)session.destroy();if(engine)engine.unload().catch(()=>{});if("speechSynthesis" in window)speechSynthesis.cancel();}catch{}});
+function tick(){ $("clock-readout").textContent=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
+tick();setInterval(tick,1000);
+$("motion").addEventListener("click",()=>{const p=$("core-stage").dataset.paused!=="true";$("core-stage").dataset.paused=String(p);$("motion").setAttribute("aria-pressed",String(p));$("motion").textContent=p?"Resume motion":"Pause motion";});
+$("fullscreen").disabled=!document.fullscreenEnabled;
+$("fullscreen").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$("fullscreen").textContent="Full screen unavailable";}});
+document.addEventListener("fullscreenchange",()=>{$("fullscreen").textContent=document.fullscreenElement?"Exit full screen":"Full screen";});
 message("assistant","JARVIS online. Local commands are ready. Try Help or enable optional browser AI for general questions.");checkAI();checkGPU();
 })();
