@@ -14,7 +14,7 @@ self.onmessage=async e=>{
    self.postMessage({type:"ready"});
   }else if(m.type==="generate"){
    if(!generator)throw Error("Model not ready");
-   const messages=Array.isArray(m.messages)?m.messages.slice(0,7).map(x=>({role:x.role,content:String(x.content).slice(0,1200)})):[];
+   const messages=Array.isArray(m.messages)?[m.messages[0],...m.messages.slice(1).slice(-7)].filter(Boolean).map(x=>({role:x.role,content:String(x.content).slice(0,1200)})):[];
    const out=await generator(messages,{max_new_tokens:Math.min(160,Number(m.max_tokens)||120),do_sample:false,return_full_text:false});
    let text=out?.[0]?.generated_text;
    if(Array.isArray(text))text=text.filter(x=>x.role==="assistant").at(-1)?.content;
