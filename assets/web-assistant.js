@@ -16,7 +16,7 @@ let session=null,engine=null,busy=false,starting=false,recognition=null,listenin
 const noteKey="jarvis-web-notes-v1";
 function message(role,text){const item=document.createElement("div");item.className="message "+role;const name=document.createElement("b");name.textContent=role==="user"?"YOU":"JARVIS";const body=document.createElement("div");body.textContent=text;item.append(name,body);$("messages").append(item);$("messages").scrollTop=$("messages").scrollHeight;$("message-count").textContent=String($("messages").children.length);}
 function reply(text){message("assistant",text);if($("speak").checked&&"speechSynthesis" in window){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.slice(0,1200));u.lang=$("voice-language").value;u.rate=Number($("voice-rate").value)||1;const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(u.lang.slice(0,2)));if(v)u.voice=v;speechSynthesis.speak(u);}catch{ $("voice-info").textContent="Speech playback is unavailable."; }}}
-function buttons(){const locked=busy||starting; $("send").disabled=locked;$("mic").disabled=locked||!(window.SpeechRecognition||window.webkitSpeechRecognition); $("clear").disabled=locked; $("enable-ai").disabled=locked||!!session||!!engine;$("recheck-ai").disabled=locked||!!session||!!engine;$("enable-cpu").disabled=locked||!!session||!!engine||!cpuReady; $("enable-fallback").disabled=locked||!!session||!!engine||!gpuReady; $("disconnect-ai").disabled=locked||(!session&&!engine); document.querySelectorAll("[data-command]").forEach(b=>b.disabled=locked);}
+function buttons(){const locked=busy||starting;$("cpu-model").disabled=locked||!!session||!!engine;$("gpu-model").disabled=locked||!!session||!!engine; $("send").disabled=locked;$("mic").disabled=locked||!(window.SpeechRecognition||window.webkitSpeechRecognition); $("clear").disabled=locked; $("enable-ai").disabled=locked||!!session||!!engine;$("recheck-ai").disabled=locked||!!session||!!engine;$("enable-cpu").disabled=locked||!!session||!!engine||!cpuReady; $("enable-fallback").disabled=locked||!!session||!!engine||!gpuReady; $("disconnect-ai").disabled=locked||(!session&&!engine); document.querySelectorAll("[data-command]").forEach(b=>b.disabled=locked);}
 function mode(label,detail){$("mode").textContent=label;$("chat-mode").textContent=detail;$("core-stage").dataset.state=label==="THINKING"?"thinking":session||engine?"active":"idle";}
 try{$("notes").value=localStorage.getItem(noteKey)||"";}catch{$("note-status").textContent="Local storage unavailable. Notes will be lost on refresh."}
 $("notes").addEventListener("input",()=>{try{if($("notes").value)localStorage.setItem(noteKey,$("notes").value);else localStorage.removeItem(noteKey);$("note-status").textContent="Saved in this browser.";}catch{$("note-status").textContent="Could not save notes. Copy them before leaving.";}})
@@ -63,29 +63,29 @@ $("enable-fallback").addEventListener("click",async()=>{
  starting=true;buttons();progress(0);$("fallback-info").textContent="Loading AI runtime…";
  try{
   const mlc=await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm");
-  const model="SmolLM2-360M-Instruct-q4f32_1-MLC";
+  const models={"smol360":"SmolLM2-360M-Instruct-q4f32_1-MLC","qwen500":"Qwen2.5-0.5B-Instruct-q4f32_1-MLC","smol1700":"SmolLM2-1.7B-Instruct-q4f32_1-MLC"};const model=models[$("gpu-model").value]||models.smol360;
   if(!mlc.prebuiltAppConfig.model_list.some(m=>m.model_id===model))throw Error("Model unavailable in this runtime");
   engine=await mlc.CreateMLCEngine(model,{initProgressCallback:r=>{progress(r.progress);$("fallback-info").textContent=r.text||"Loading model…";}});
-  engineLabel="GPU AI";history=[];$("fallback-info").textContent="GPU AI is loaded.";mode(engineLabel,"SmolLM2 runs on your device.");reply("Lightweight AI is ready. Ask a short question in English. I can make mistakes.");
+  engineLabel="GPU AI";history=[];$("fallback-info").textContent="GPU AI is loaded.";mode(engineLabel,model+" runs on your device.");reply("Lightweight AI is ready. Ask a short question in English. I can make mistakes.");
  }catch(e){if(engine){try{await engine.unload();}catch{}engine=null;}$("fallback-info").textContent="AI could not load. Check your connection, browser graphics support and free storage, then retry.";console.warn("Model initialization failed",e);}
  finally{starting=false;stopProgress();buttons();}
 });
 
 // CPU inference runs in a dedicated worker to keep the HUD responsive.
-function makeCPUAdapter(){
- const worker=new Worker(new URL("assets/cpu-ai-worker.js?v=7",document.baseURI),{type:"module"});
+function makeCPUAdapter(modelKey){
+ const worker=new Worker(new URL("assets/cpu-ai-worker.js?v=10",document.baseURI),{type:"module"});
  let pending=null,closed=false;
  function fail(error){if(pending){const p=pending;pending=null;clearTimeout(p.timer);p.reject(error);}}
  worker.onmessage=e=>{const m=e.data||{};if(m.type==="progress"){if(Number.isFinite(m.value))progress(m.value);else progress(NaN);$("ai-info").textContent=m.text||"Loading CPU model…";return;}if(!pending)return;if(m.type==="error"){fail(new Error(m.message||"CPU inference failed"));return;}if(m.type==="ready"||m.type==="answer"){const p=pending;pending=null;clearTimeout(p.timer);p.resolve(m.text);}};
  worker.onerror=()=>{closed=true;worker.terminate();fail(new Error("CPU worker could not load."));};
  function request(type,data,ms){return new Promise((resolve,reject)=>{if(closed||pending){reject(new Error("CPU engine not ready"));return;}pending={resolve,reject,timer:setTimeout(()=>{fail(new Error("CPU request timed out"));worker.terminate();closed=true;},ms)};try{worker.postMessage({type,...data});}catch(e){fail(e);}});}
- return {isClosed:()=>closed,init:()=>request("init",{},600000),chat:{completions:{create:async({messages,max_tokens})=>({choices:[{message:{content:await request("generate",{messages,max_tokens},180000)}}]})}},resetChat:async()=>{},unload:async()=>{closed=true;fail(new Error("CPU engine disconnected"));worker.terminate();}};
+ return {isClosed:()=>closed,init:()=>request("init",{modelKey},600000),chat:{completions:{create:async({messages,max_tokens})=>({choices:[{message:{content:await request("generate",{messages,max_tokens},180000)}}]})}},resetChat:async()=>{},unload:async()=>{closed=true;fail(new Error("CPU engine disconnected"));worker.terminate();}};
 }
 async function startCPU(){
  if(starting||busy||session||engine||!cpuReady)return;
  if(!window.confirm("Load a small AI model using your CPU? The first download may use hundreds of MB of data and storage. Answers can be slow or inaccurate. Continue?"))return;
  starting=true;buttons();progress(NaN);$("ai-info").textContent="Starting CPU AI…";let candidate=null;
- try{candidate=makeCPUAdapter();await candidate.init();engine=candidate;engineLabel="CPU AI";history=[];$("ai-info").textContent="CPU AI enabled.";$("diag-cpu").textContent="Loaded";mode(engineLabel,"CPU model is ready.");reply("CPU AI is ready. Ask a short question in English. Answers may be inaccurate.");}
+ try{candidate=makeCPUAdapter($("cpu-model").value);await candidate.init();engine=candidate;engineLabel="CPU AI";history=[];$("ai-info").textContent="CPU AI enabled.";$("diag-cpu").textContent="Loaded";mode(engineLabel,$("cpu-model").selectedOptions[0].textContent+" is ready.");reply("CPU AI is ready. Ask a short question in English. Answers may be inaccurate.");}
  catch(e){if(candidate)await candidate.unload();$("ai-info").textContent="CPU AI could not load. Check your connection, available memory and browser support, then retry.";$("diag-cpu").textContent="Load failed";console.warn("CPU model initialization failed",e);}
  finally{starting=false;stopProgress();buttons();}
 }

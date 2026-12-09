@@ -10,7 +10,7 @@ self.onmessage=async e=>{
    env.allowLocalModels=false;
    env.backends.onnx.wasm.numThreads=1;
    env.backends.onnx.wasm.proxy=false;
-   generator=await pipeline("text-generation","onnx-community/SmolLM2-135M-Instruct-ONNX-MHA",{device:"wasm",dtype:"q4",progress_callback:p=>{self.postMessage({type:"progress",value:p.status==="progress"&&Number.isFinite(p.progress)?p.progress/100:null,text:p.status==="progress"?"Downloading "+(p.file||"model")+" ("+Math.round(p.progress||0)+"%)":"Preparing CPU model…"});}});
+   const models={"smol135":"onnx-community/SmolLM2-135M-Instruct-ONNX-MHA","smol360":"onnx-community/SmolLM2-360M-Instruct-ONNX","qwen500":"onnx-community/Qwen2.5-0.5B-Instruct"};const chosen=Object.hasOwn(models,m.modelKey)?models[m.modelKey]:models.smol135;generator=await pipeline("text-generation",chosen,{device:"wasm",dtype:"q4",progress_callback:p=>{self.postMessage({type:"progress",value:p.status==="progress"&&Number.isFinite(p.progress)?p.progress/100:null,text:p.status==="progress"?"Downloading "+(p.file||"model")+" ("+Math.round(p.progress||0)+"%)":"Preparing CPU model…"});}});
    self.postMessage({type:"ready"});
   }else if(m.type==="generate"){
    if(!generator)throw Error("Model not ready");
