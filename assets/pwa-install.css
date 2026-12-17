@@ -1,0 +1,5 @@
+.web-nav{align-items:center}
+.pwa-install-button{border:1px solid #5be3f4;border-radius:4px;background:#5be3f4;color:#041017;font:650 .82rem system-ui,sans-serif;padding:9px 13px;min-height:38px;cursor:pointer}
+.pwa-install-button:hover:not(:disabled){background:#b4faff}
+.pwa-install-button:disabled{opacity:.7;cursor:default}
+.pwa-install-status{display:block;max-width:100%;margin:0;padding:5px 4vw 8px;color:#a8c6cf;background:#05121a;font-size:.78rem;line-height:1.45}
