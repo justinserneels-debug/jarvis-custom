@@ -11,8 +11,8 @@
   for (const el of document.querySelectorAll('[data-download]')) {
     const name = el.dataset.download === 'linux' ? 'linux' : 'windows';
     const p = release(name);
-    if (p.live) { el.href = p.url; el.removeAttribute('aria-disabled'); el.removeAttribute('tabindex'); el.textContent = name === 'linux' ? 'Download for Linux ↓' : 'Download for Windows ↓'; el.classList.add('primary'); }
-    else { el.removeAttribute('href'); el.setAttribute('aria-disabled','true'); el.setAttribute('tabindex','-1'); el.textContent = name === 'linux' ? 'Coming soon' : 'Download for Windows · unavailable'; el.classList.remove('primary'); }
+    if (p.live) { el.href = p.url; el.removeAttribute('aria-disabled'); el.removeAttribute('tabindex'); el.textContent = name === 'linux' ? 'Download for Linux ↓' : 'Download Windows Setup (.exe) ↓'; el.classList.add('primary'); }
+    else { el.removeAttribute('href'); el.setAttribute('aria-disabled','true'); el.setAttribute('tabindex','-1'); el.textContent = name === 'linux' ? 'Coming soon' : 'Windows Setup (.exe) · upload pending'; el.classList.remove('primary'); }
   }
   for (const el of document.querySelectorAll('[data-release-status]')) if (release(platform(el)).live) el.textContent = 'Public pre-release available';
   for (const el of document.querySelectorAll('[data-release-note]')) if (release(platform(el)).live) el.textContent = 'Testing build. See the installation guide for requirements and known limitations.';
